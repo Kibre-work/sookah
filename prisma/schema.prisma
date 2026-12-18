@@ -1,0 +1,160 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Category {
+  id        String    @id @default(cuid())
+  slug      String    @unique
+  nameEn    String
+  nameAr    String
+  icon      String
+  href      String
+  sortOrder Int       @default(0)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now())
+  products  Product[]
+}
+
+model Product {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  nameEn        String
+  nameAr        String
+  descriptionEn String   @default("")
+  descriptionAr String   @default("")
+  priceFils     Int      // price in fils: 18 AED = 1800
+  imageUrl      String?
+  isTrending    Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  categoryId    String
+  category      Category @relation(fields: [categoryId], references: [id])
+  favorites     Favorite[]
+
+  @@index([categoryId])
+}
+
+model Package {
+  id            String        @id @default(cuid())
+  slug          String        @unique
+  nameEn        String
+  nameAr        String
+  descriptionEn String        @default("")
+  descriptionAr String        @default("")
+  priceFils     Int
+  imageUrl      String?
+  isActive      Boolean       @default(true)
+  sortOrder     Int           @default(0)
+  createdAt     DateTime      @default(now())
+  items         PackageItem[]
+  requests      PackageRequest[]
+}
+
+model PackageItem {
+  id        String  @id @default(cuid())
+  textEn    String
+  textAr    String
+  sortOrder Int     @default(0)
+
+  packageId String
+  package   Package @relation(fields: [packageId], references: [id], onDelete: Cascade)
+
+  @@index([packageId])
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique   // always saved in lowercase
+  name         String
+  passwordHash String              // never the real password
+  role         Role      @default(CUSTOMER)
+  createdAt    DateTime  @default(now())
+  sessions     Session[]
+  favorites    Favorite[]
+  requests     PackageRequest[]
+  messages     Message[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique       // hash of the cookie value
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Favorite {
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([userId, productId])   // a customer can save a product only once
+  @@index([productId])
+}
+
+enum RequestKind {
+  INQUIRY   // "Ask about this package"
+  ORDER     // "Request this package"
+}
+
+enum RequestStatus {
+  NEW
+  IN_PROGRESS
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+model PackageRequest {
+  id        String        @id @default(cuid())
+  kind      RequestKind
+  status    RequestStatus @default(NEW)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  userId      String
+  packageId   String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  giftPackage Package       @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  messages    Message[]
+
+  hiddenByCustomer Boolean @default(false)   // customer removed it from their list
+
+  @@index([userId])
+  @@index([packageId])
+  @@index([status])
+}
+
+model Message {
+  id        String    @id @default(cuid())
+  body      String    @default("")
+  createdAt DateTime  @default(now())
+  readAt    DateTime?   // null = not read yet
+
+  requestId String
+  senderId  String
+  request   PackageRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  sender    User           @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([requestId, createdAt])
+  @@index([readAt])
+}
